@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>任务清单</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        html { background: transparent; }
+        body { background: transparent; }
+        
+        /* 主题变量定义 */
+        :root {
+            /* 薄荷青主题（默认，清新通透） */
+            --bg-primary: #d1fae5;
+            --bg-secondary: #f0fdf4;
+            --bg-hover: #a7f3d0;
+            --bg-titlebar: #4ade80;
+            --text-primary: #065f46;
+            --text-secondary: #166534;
+            --border-color: #bbf7d0;
+            --accent-color: #10b981;
+            --success-color: #059669;
+            --danger-color: #ef4444;
+        }
+
+        /* 深海蓝主题（冷静专业） */
+        [data-theme="ocean"] {
+            --bg-primary: #e0f2fe;
+            --bg-secondary: #bfdbfe;
+            --bg-hover: #93c5fd;
+            --bg-titlebar: #3b82f6;
+            --text-primary: #0f172a;
+            --text-secondary: #1e40af;
+            --border-color: #bfdbfe;
+            --accent-color: #2563eb;
+            --success-color: #059669;
+            --danger-color: #dc2626;
+        }
+
+        /* 灰调雅主题（简约高级） */
+        [data-theme="gray"] {
+            --bg-primary: #f3f4f6;
+            --bg-secondary: #e5e7eb;
+            --bg-hover: #d1d5db;
+            --bg-titlebar: #9ca3af;
+            --text-primary: #1f2937;
+            --text-secondary: #4b5563;
+            --border-color: #e5e7eb;
+            --accent-color: #6b7280;
+            --success-color: #10b981;
+            --danger-color: #ef4444;
+        }
+
+        /* 晚霞橙主题（温暖活力） */
+        [data-theme="sunset"] {
+            --bg-primary: #fff3c7;
+            --bg-secondary: #ffe8cc;
+            --bg-hover: #ffd39b;
+            --bg-titlebar: #f97316;
+            --text-primary: #7c2d12;
+            --text-secondary: #c2410c;
+            --border-color: #ffedd5;
+            --accent-color: #ea580c;
+            --success-color: #ca8a04;
+            --danger-color: #dc2626;
+        }
+
+        body { padding: 0; transition: all 0.3s ease; margin: 0; overflow: hidden; }
+        .task-app { width: 100%; height: 100vh; display: flex; flex-direction: column; background: var(--bg-primary); border-radius: 8px; overflow: hidden; }
+        .task-titlebar { height: 40px; background: var(--bg-titlebar); border-bottom: 1px solid var(--border-color); display: flex; justify-content: flex-start; align-items: center; padding: 0 12px; gap: 8px; -webkit-app-region: drag; position: relative; z-index: 2; }
+        .titlebar-title { font-size: 14px; font-weight: 600; color: white; -webkit-app-region: drag; }
+        .titlebar-btn { width: 24px; height: 24px; border: none; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; -webkit-app-region: no-drag; transition: all 0.2s; color: var(--text-primary); font-size: 16px; position: relative; z-index: 1; pointer-events: auto; }
+        .titlebar-btn * { -webkit-app-region: no-drag; }
+        .titlebar-btn:hover { color: var(--accent-color); filter: brightness(1.2); }
+        .titlebar-btn.pinned { color: var(--accent-color); opacity: 1; transform: scale(1.1); }
+
+        .titlebar-left,
+        .titlebar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+            /* 容器可拖动，内部按钮通过 .titlebar-btn 继续保持 no-drag */
+            -webkit-app-region: drag;
+            position: relative;
+            z-index: 3;
+        }
+        .titlebar-spacer {
+            flex: 1;
+            -webkit-app-region: drag;
+            min-width: 8px;
+        }
+
+        .titlebar-btn::before,
+        .titlebar-btn::after {
+            -webkit-app-region: no-drag;
+        }
+
+        /* 确保所有可交互区域不被拖拽层覆盖 */
+        .task-content,
+        .task-list-panel,
+        .task-line,
+        .task-text,
+        .task-checkbox,
+        .task-delete-btn,
+        .task-list-item,
+        .list-name-input,
+        .list-action-btn {
+            -webkit-app-region: no-drag;
+        }
+
+        /* 任务清单菜单按钮（三条短横线） */
+        .menu-btn {
+            /* 移除限制，继承 titlebar-btn 的 24x24 尺寸，增加点击区域 */
+            position: relative;
+        }
+        .menu-btn span,
+        .menu-btn::before,
+        .menu-btn::after {
+            content: '';
+            position: absolute;
+            left: 5px; /* 居中处理 */
+            right: 5px;
+            height: 2px;
+            background: currentColor;
+            border-radius: 2px;
+        }
+        .menu-btn::before { top: 5px; }
+        .menu-btn span { top: 11px; left: 7px; right: 7px; } /* 中间线短一点 */
+        .menu-btn::after { top: 17px; }
+
+        /* 隐藏已完成按钮：四个小方块/一个小方块 */
+        .toggle-squares {
+            width: 24px;
+            height: 24px;
+            position: relative;
+        }
+        .toggle-squares::before,
+        .toggle-squares::after,
+        .toggle-squares span {
+            content: '';
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            background: currentColor;
+            border-radius: 1px;
+        }
+        .toggle-squares::before { top: 6px; left: 6px; }
+        .toggle-squares span { top: 6px; left: 13px; }
+        .toggle-squares::after { top: 13px; left: 6px; box-shadow: 7px 0 0 0 currentColor; }
+        
+        /* 启动隐藏后合并为一个大正方形 */
+        .toggle-squares.one::before { width: 12px; height: 12px; top: 6px; left: 6px; }
+        .toggle-squares.one span,
+        .toggle-squares.one::after { display: none; }
+
+        .task-list-panel {
+            position: absolute;
+            top: 40px;
+            left: 8px;
+            width: 240px;
+            max-height: 300px;
+            overflow-y: auto;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+            padding: 8px;
+            display: none;
+            z-index: 10;
+        }
+        .task-list-panel.visible { display: block; }
+        .task-list-item {
+            padding: 8px;
+            border-radius: 6px;
+            color: var(--text-primary);
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+        .task-list-item:hover { background: var(--bg-hover); }
+        .list-name-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid transparent;
+            color: var(--text-primary);
+            font-size: 13px;
+            padding: 2px 0;
+            outline: none;
+            -webkit-app-region: no-drag;
+        }
+        .list-name-input:focus { border-bottom-color: var(--accent-color); }
+        .task-list-count { color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+        .list-action-btn {
+            width: 20px;
+            height: 20px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            opacity: 0.5;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .list-action-btn:hover { opacity: 1; color: var(--danger-color); }
+        .list-action-btn.open:hover { color: var(--accent-color); }
+        
+        /* 钉子按钮 - 同心圆 */
+        #pinBtn { position: relative; transition: all 0.2s ease; }
+        #pinBtn::before {
+            content: ''; position: absolute; width: 12px; height: 12px;
+            border: 2px solid currentColor; border-radius: 50%;
+            left: 50%; top: 50%; transform: translate(-50%, -50%);
+        }
+        #pinBtn::after {
+            content: ''; position: absolute; width: 6px; height: 6px;
+            background: currentColor; border-radius: 50%;
+            left: 50%; top: 50%; transform: translate(-50%, -50%);
+        }
+        #pinBtn { color: var(--accent-color); opacity: 0.5; }
+        #pinBtn.pinned { color: var(--text-secondary); opacity: 1; }
+        #pinBtn:hover { transform: scale(1.15); }
+        
+        /* 主题按钮 - 三角形 */
+        #themeBtn { position: relative; transition: all 0.3s ease; }
+        #themeBtn::before {
+            content: ''; position: absolute; 
+            width: 0; height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-bottom: 14px solid currentColor;
+            left: 50%; top: 50%; transform: translate(-50%, -50%);
+        }
+        #themeBtn::after {
+            content: '';
+        }
+        #themeBtn .theme-dot {
+            display: none;
+        }
+        #themeBtn:hover { transform: scale(1.15); }
+        #themeBtn.rotating {
+            animation: rotateTriangle 0.6s ease-in-out;
+        }
+        @keyframes rotateTriangle {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .task-content { 
+            flex: 1; 
+            padding: 16px 20px; 
+            overflow-y: auto; 
+            scroll-behavior: smooth; 
+            scrollbar-gutter: stable;
+            outline: none;
+            min-height: 0;
+        }
+        .task-content::-webkit-scrollbar { width: 4px; }
+        .task-content::-webkit-scrollbar-track { background-color: transparent; }
+        .task-content::-webkit-scrollbar-thumb { background-color: rgba(120, 120, 120, 0.3); border-radius: 1.5px; transition: background-color 0.2s ease; }
+        .task-content::-webkit-scrollbar-thumb:hover { background-color: rgba(120, 120, 120, 0.6); }
+        .task-content:not(:hover)::-webkit-scrollbar-thumb { background-color: transparent; }
+        
+        .task-line { 
+            display: flex; 
+            align-items: flex-start; 
+            min-height: 24px; 
+            margin-bottom: 6px;
+            position: relative;
+        }
+
+        .task-line.subline .task-text {
+            padding-left: 14px;
+            color: var(--text-secondary);
+        }
+        
+        .task-text { 
+            flex: 1; 
+            font-size: 14px; 
+            color: var(--text-primary); 
+            word-break: break-word;
+            white-space: pre-wrap;
+            min-height: 20px;
+            outline: none;
+            padding-right: 8px;
+        }
+        /* 确保空 contentEditable 可以显示光标 */
+        .task-text:empty::before {
+            content: '\200B'; /* 零宽空格，确保可以显示光标 */
+        }
+        /* 第一行为空时的提示文案 */
+        .task-line:first-child .task-text:empty::after {
+            content: '点击此处开始输入...';
+            color: var(--text-secondary);
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .task-line.completed .task-text {
+            text-decoration: line-through;
+            color: var(--text-secondary);
+            opacity: 0.6;
+        }
+
+        .task-content.hide-completed .task-line.completed {
+            display: none;
+        }
+        
+        .task-checkbox { 
+            width: 18px; 
+            height: 18px; 
+            min-width: 18px;
+            border: 2px solid var(--border-color); 
+            border-radius: 50%; 
+            background: transparent; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+            margin-top: 2px;
+            flex-shrink: 0;
+            position: relative;
+        }
+        .task-checkbox:hover { border-color: var(--accent-color); }
+        .task-checkbox.completed { 
+            border-color: var(--success-color); 
+            background: var(--success-color); 
+        }
+
+        /* 任务删除按钮 */
+        .task-delete-btn {
+            width: 18px;
+            height: 18px;
+            min-width: 18px;
+            margin-top: 2px;
+            margin-left: 6px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        .task-line:hover .task-delete-btn {
+            opacity: 0.4;
+        }
+        .task-delete-btn:hover {
+            opacity: 1 !important;
+            color: var(--danger-color);
+        }
+        
+        .task-empty { 
+            padding: 40px 20px; 
+            text-align: center; 
+            color: var(--text-secondary); 
+            font-size: 14px;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body data-theme="sky">
+    <div class="task-app">
+        <div class="task-titlebar">
+            <div class="titlebar-left">
+                <button class="titlebar-btn menu-btn" id="menuBtn" title="所有任务清单"><span></span></button>
+                <button class="titlebar-btn" id="newWindowBtn" title="新建任务清单" style="font-size: 22px; opacity: 0.85; margin-top: -5px;">+</button>
+            </div>
+            <div class="titlebar-spacer"></div>
+            <div class="titlebar-right">
+                <button class="titlebar-btn toggle-squares" id="toggleCompletedBtn" title="隐藏已完成"><span></span></button>
+                <button class="titlebar-btn" id="pinBtn" title="始终展开"></button>
+                <button class="titlebar-btn" id="themeBtn" title="切换主题"></button>
+                <button class="titlebar-btn" id="minimizeBtn" title="最小化">−</button>
+                <button class="titlebar-btn" id="closeBtn" title="关闭窗口">✕</button>
+            </div>
+        </div>
+        <div class="task-list-panel" id="taskListPanel"></div>
+        <div class="task-content" id="taskContent"></div>
+    </div>
+    <script>
+        const taskContent = document.getElementById('taskContent');
+        const pinBtn = document.getElementById('pinBtn');
+        const themeBtn = document.getElementById('themeBtn');
+        const toggleCompletedBtn = document.getElementById('toggleCompletedBtn');
+        const menuBtn = document.getElementById('menuBtn');
+        const taskListPanel = document.getElementById('taskListPanel');
+
+        // 运行时异常兜底：避免脚本静默中断导致“点了没反应/无法输入”
+        (function installRuntimeErrorOverlay() {
+            const overlay = document.createElement('div');
+            overlay.id = 'runtimeErrorOverlay';
+            overlay.style.cssText = [
+                'position:fixed',
+                'left:8px',
+                'right:8px',
+                'top:48px',
+                'z-index:9999',
+                'display:none',
+                'padding:10px 12px',
+                'border-radius:8px',
+                'background:rgba(127,29,29,0.92)',
+                'color:#fff',
+                'font-size:12px',
+                'line-height:1.35',
+                'white-space:pre-wrap',
+                'user-select:text',
+                'pointer-events:auto'
+            ].join(';');
+            overlay.textContent = '';
+            document.body.appendChild(overlay);
+
+            const show = (message) => {
+                overlay.textContent = '出现脚本错误（这会导致按钮/输入失效）：\n' + String(message || 'Unknown error');
+                overlay.style.display = 'block';
+            };
+
+            window.addEventListener('error', (e) => {
+                const message = [
+                    e.message,
+                    e.filename ? `${e.filename}:${e.lineno || 0}:${e.colno || 0}` : ''
+                ].filter(Boolean).join('\n');
+                show(message);
+            });
+
+            window.addEventListener('unhandledrejection', (e) => {
+                const reason = e && e.reason;
+                show(reason && reason.stack ? reason.stack : reason);
+            });
+        })();
+
+        // 配置常量
+        const CONFIG = {
+            DEBOUNCE_DELAY: 300,           // 防抖延迟
+        };
+
+        // 获取窗口 ID（用于区分不同窗口的数据）
+        const urlParams = new URLSearchParams(window.location.search);
+        const windowId = urlParams.get('windowId') || '0';
+        const STORAGE_KEY = `tasks_${windowId}`;
+        const THEME_KEY = `colorTheme_${windowId}`;
+        const HIDE_COMPLETED_KEY = `hideCompleted_${windowId}`;
+
+        function safeParseJSON(value, fallback) {
+            if (value == null) return fallback;
+            try {
+                return JSON.parse(value);
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function safeRemove(node) {
+            if (!node) return;
+            try {
+                const parent = node.parentNode;
+                if (parent && parent.contains(node)) {
+                    parent.removeChild(node);
+                }
+            } catch (_) {
+                // ignore: avoid crashing the whole renderer for a benign double-remove race
+            }
+        }
+
+        function getCaretIndexIn(el) {
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0) return null;
+            const range = sel.getRangeAt(0);
+            if (!el || !el.contains(range.startContainer)) return null;
+
+            const pre = range.cloneRange();
+            pre.selectNodeContents(el);
+            pre.setEnd(range.startContainer, range.startOffset);
+            return (pre.toString() || '').replace(/\u200B/g, '').replace(/\n/g, ' ').length;
+        }
+
+        function setCaretIndexIn(el, index) {
+            if (!el) return;
+            const textNode = el.firstChild;
+            const range = document.createRange();
+            if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+                const len = textNode.length;
+                const pos = Math.max(0, Math.min(len, index));
+                range.setStart(textNode, pos);
+                range.collapse(true);
+            } else {
+                range.selectNodeContents(el);
+                range.collapse(true);
+            }
+            const sel = window.getSelection();
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        }
+
+        // 任务数据模型
+        let tasksData = [];
+
+        // ============================================================
+        // 数据持久化模块
+        // ============================================================
+        
+        // 保存任务到本地存储
+        let saveTasksTimer = null;
+        function debouncedSaveTasks() {
+            clearTimeout(saveTasksTimer);
+            saveTasksTimer = setTimeout(() => {
+                saveTasks();
+            }, CONFIG.DEBOUNCE_DELAY);
+        }
+
+        function saveTasks() {
+            const lines = taskContent.querySelectorAll('.task-line');
+            tasksData = Array.from(lines).map(line => {
+                const checkbox = line.querySelector('.task-checkbox');
+                const textEl = line.querySelector('.task-text');
+                // 获取文本并清理零宽空格
+                let text = textEl.textContent || '';
+                // 移除零宽空格和其他不可见字符
+                text = text.replace(/\u200B/g, '').trim();
+                return {
+                    text: text,
+                    completed: checkbox && checkbox.classList.contains('completed'),
+                    createdAt: parseInt(line.dataset.createdAt) || Date.now()
+                };
+            }).filter(task => task.text.length > 0 || task.completed);
+            
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasksData));
+        }
+        
+        // 加载本地存储的任务
+        function loadTasks() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            let tasks = safeParseJSON(raw, []);
+            if (!Array.isArray(tasks)) tasks = [];
+
+            // 如果发现数据损坏，自动修复为空数组，避免脚本中断导致按钮失效
+            if (raw != null && tasks.length === 0 && raw !== '[]') {
+                localStorage.setItem(STORAGE_KEY, '[]');
+            }
+            tasksData = tasks;
+            
+            if (tasks.length === 0) {
+                taskContent.innerHTML = '';
+            } else {
+                tasks.forEach(task => {
+                    // 旧数据可能没有复选框信息，这里统一视为已有任务，需要显示复选框
+                    const line = createTaskLine(task.text, task.completed, task.createdAt, true);
+                    taskContent.appendChild(line);
+                });
+            }
+        }
+
+        // ============================================================
+        // 任务行管理模块
+        // ============================================================
+        
+        // 创建任务行
+        function createTaskLine(text = '', completed = false, createdAt = null, hasCheckbox = false) {
+            const line = document.createElement('div');
+            line.className = 'task-line';
+            line.dataset.createdAt = createdAt || Date.now();
+            if (completed) {
+                line.classList.add('completed');
+            }
+
+            const textEl = document.createElement('div');
+            textEl.className = 'task-text';
+            textEl.contentEditable = 'true';
+            
+            // 设置初始内容
+            if (text) {
+                textEl.textContent = text;
+            }
+
+            if ((text || '').startsWith('↳ ')) {
+                line.classList.add('subline');
+            }
+            
+            // 文本编辑事件
+            textEl.addEventListener('blur', () => {
+                cleanupEmptyLine(line);
+                debouncedSaveTasks();
+            });
+            
+            textEl.addEventListener('input', (e) => {
+                if ((textEl.textContent || '').startsWith('↳ ')) {
+                    line.classList.add('subline');
+                } else {
+                    line.classList.remove('subline');
+                }
+                cleanupEmptyLine(line);
+                debouncedSaveTasks();
+            });
+            
+            // 使用捕获阶段确保事件被处理
+            // 不在单个元素上绑定事件，改用事件委托
+
+            line.appendChild(textEl);
+            
+            // 如果有复选框，添加复选框（用于加载已有数据时）
+            if (hasCheckbox) {
+                addCheckboxToLine(line, completed);
+            }
+            
+            return line;
+        }
+
+        // 在行末尾添加复选框
+        function addCheckboxToLine(line, completed = false) {
+            // 如果已经有复选框，不重复添加
+            if (line.querySelector('.task-checkbox')) {
+                return;
+            }
+
+            const checkbox = document.createElement('div');
+            checkbox.className = `task-checkbox ${completed ? 'completed' : ''}`;
+            checkbox.onclick = (e) => {
+                e.stopPropagation();
+                checkbox.classList.toggle('completed');
+                line.classList.toggle('completed');
+                debouncedSaveTasks();
+            };
+            
+            // 将复选框插入到文本后面
+            const textEl = line.querySelector('.task-text');
+            line.insertBefore(checkbox, textEl.nextSibling);
+
+            // 添加删除按钮
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'task-delete-btn';
+            deleteBtn.innerHTML = '✕';
+            deleteBtn.title = '删除任务';
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation();
+                safeRemove(line);
+                if (taskContent.querySelectorAll('.task-line').length === 0) {
+                    ensureEmptyLine();
+                }
+                debouncedSaveTasks();
+            };
+            line.appendChild(deleteBtn);
+        }
+
+        // 清理空行（文本为空且未完成时移除）
+        function cleanupEmptyLine(line) {
+            if (!line) return;
+            const textEl = line.querySelector('.task-text');
+            if (!textEl) return;
+            const text = (textEl.textContent || '').replace(/\u200B/g, '').trim();
+            const checkbox = line.querySelector('.task-checkbox');
+            const isCompleted = checkbox && checkbox.classList.contains('completed');
+
+            if (text.length === 0 && !isCompleted) {
+                safeRemove(line);
+                if (taskContent.querySelectorAll('.task-line').length === 0) {
+                    ensureEmptyLine();
+                }
+                debouncedSaveTasks();
+            }
+        }
+
+        // 初始化空行（如果没有内容）
+        function ensureEmptyLine() {
+            const lines = taskContent.querySelectorAll('.task-line');
+            if (lines.length === 0) {
+                const emptyLine = createTaskLine('', false, null, false);
+                taskContent.appendChild(emptyLine);
+                setTimeout(() => {
+                    const textEl = emptyLine.querySelector('.task-text');
+                    if (textEl) {
+                        textEl.focus();
+                        // 确保空 div 可以接收输入
+                        const range = document.createRange();
+                        range.selectNodeContents(textEl);
+                        range.collapse(true);
+                        const sel = window.getSelection();
+                        if (sel) {
+                            sel.removeAllRanges();
+                            sel.addRange(range);
+                        }
+                    }
+                }, 0);
+            }
+        }
+
+        // ============================================================
+        // 事件处理
+        // ============================================================
+
+        // 内容区域点击事件
+        taskContent.addEventListener('click', (e) => {
+            // 点击空白区域：聚焦到最后一行（保持原习惯）
+            if (e.target === taskContent) {
+                const lines = taskContent.querySelectorAll('.task-line');
+                if (lines.length === 0) {
+                    ensureEmptyLine();
+                    return;
+                }
+                const lastLine = lines[lines.length - 1];
+                const lastTextEl = lastLine.querySelector('.task-text');
+                if (lastTextEl) {
+                    lastTextEl.focus();
+                    const range = document.createRange();
+                    range.selectNodeContents(lastTextEl);
+                    range.collapse(false);
+                    const sel = window.getSelection();
+                    if (sel) {
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }
+                }
+                return;
+            }
+
+            // 点击“空行本身”：应当聚焦到这条空行，而不是强制跳到最后一条
+            if (e.target && e.target.classList && e.target.classList.contains('task-text')) {
+                const clicked = e.target;
+                if ((clicked.textContent || '').replace(/\u200B/g, '').trim() === '') {
+                    clicked.focus();
+                    setCaretIndexIn(clicked, 0);
+                }
+            }
+        });
+
+        // 记录编辑前文本（用于 Esc 取消）
+        taskContent.addEventListener('focusin', (e) => {
+            const textEl = e.target && e.target.closest ? e.target.closest('.task-text') : null;
+            if (!textEl) return;
+            textEl.dataset.prevText = (textEl.textContent || '').replace(/\u200B/g, '');
+        });
+
+        // 统一处理所有按键事件（事件委托）
+        taskContent.addEventListener('keydown', (e) => {
+            // Electron/Chromium 下 e.target 可能是 Text 节点，这里统一归一到元素
+            const targetEl = (e.target && e.target.nodeType === Node.TEXT_NODE) ? e.target.parentElement : e.target;
+            const textEl = targetEl && targetEl.closest ? targetEl.closest('.task-text') : null;
+
+            // Esc：取消编辑并恢复到进入编辑前的内容
+            if (textEl && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                const prevText = textEl.dataset.prevText || '';
+                textEl.textContent = prevText;
+                const line = textEl.closest('.task-line');
+                if (line) {
+                    if (prevText.trim().length === 0) {
+                        const checkbox = line.querySelector('.task-checkbox');
+                        if (checkbox) safeRemove(checkbox);
+                        line.classList.remove('completed');
+                    }
+                    cleanupEmptyLine(line);
+                }
+                textEl.blur();
+                debouncedSaveTasks();
+                return;
+            }
+
+            // ArrowUp / ArrowDown：在任务行之间跳转（更接近普通编辑器体验）
+            if (textEl && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                const line = textEl.closest('.task-line');
+                if (!line) return;
+
+                const caret = getCaretIndexIn(textEl);
+                const text = (textEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                const atStart = (caret != null && caret <= 0);
+                const atEnd = (caret != null && caret >= text.length);
+
+                if (e.key === 'ArrowUp' && atStart) {
+                    const prevLine = line.previousElementSibling;
+                    if (prevLine && prevLine.classList.contains('task-line')) {
+                        e.preventDefault();
+                        const prevTextEl = prevLine.querySelector('.task-text');
+                        if (prevTextEl) {
+                            prevTextEl.focus();
+                            const prevText = (prevTextEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                            setCaretIndexIn(prevTextEl, prevText.length);
+                        }
+                    }
+                    return;
+                }
+
+                if (e.key === 'ArrowDown' && atEnd) {
+                    const nextLine = line.nextElementSibling;
+                    if (nextLine && nextLine.classList.contains('task-line')) {
+                        e.preventDefault();
+                        const nextTextEl = nextLine.querySelector('.task-text');
+                        if (nextTextEl) {
+                            nextTextEl.focus();
+                            setCaretIndexIn(nextTextEl, 0);
+                        }
+                    }
+                    return;
+                }
+            }
+
+            // Backspace：在行首合并到上一条任务（方便用退格合并）
+            if (textEl && e.key === 'Backspace') {
+                const line = textEl.closest('.task-line');
+                if (!line) return;
+                const caret = getCaretIndexIn(textEl);
+                if (caret != null && caret <= 0) {
+                    const prevLine = line.previousElementSibling;
+                    if (prevLine && prevLine.classList.contains('task-line')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        const prevTextEl = prevLine.querySelector('.task-text');
+                        if (!prevTextEl) return;
+
+                        const prevTextRaw = (prevTextEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                        const curTextRaw = (textEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+
+                        // 合并时避免意外丢空格
+                        const joiner = (prevTextRaw.length > 0 && curTextRaw.length > 0) ? '' : '';
+                        prevTextEl.textContent = prevTextRaw + joiner + curTextRaw;
+
+                        if ((prevTextRaw + curTextRaw).trim().length > 0 && !prevLine.querySelector('.task-checkbox')) {
+                            addCheckboxToLine(prevLine);
+                        }
+
+                        // 移除当前行并聚焦到上一行合并点
+                        const mergePos = prevTextRaw.length;
+                        safeRemove(line);
+                        prevTextEl.focus();
+                        setCaretIndexIn(prevTextEl, mergePos);
+
+                        if (taskContent.querySelectorAll('.task-line').length === 0) {
+                            ensureEmptyLine();
+                        }
+                        debouncedSaveTasks();
+                    }
+                    return;
+                }
+            }
+
+            // 如果是在 task-text 元素上按回车
+            if (textEl && e.key === 'Enter') {
+                const line = textEl.closest('.task-line');
+                
+                if (!line) return;
+                
+                if (e.shiftKey) {
+                    // Shift+Enter：创建“缩进任务行”（独立任务），不在同一行内换行
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    // 需求：如果光标在中间，则将光标后的内容移动到新建的小任务中
+                    const sel = window.getSelection();
+                    let caretIndex = null;
+                    try {
+                        if (sel && sel.rangeCount > 0) {
+                            const range = sel.getRangeAt(0);
+                            if (textEl.contains(range.startContainer)) {
+                                const preRange = range.cloneRange();
+                                preRange.selectNodeContents(textEl);
+                                preRange.setEnd(range.startContainer, range.startOffset);
+                                const preText = (preRange.toString() || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                                caretIndex = preText.length;
+                            }
+                        }
+                    } catch (_) {
+                        caretIndex = null;
+                    }
+
+                    const fullText = (textEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                    const splitIndex = (caretIndex == null) ? fullText.length : Math.max(0, Math.min(fullText.length, caretIndex));
+                    const before = fullText.slice(0, splitIndex).trimEnd();
+                    const after = fullText.slice(splitIndex).trimStart();
+
+                    // 更新当前行文本
+                    textEl.textContent = before;
+
+                    // 当前行：有内容则确保有复选框；没内容则移除复选框/完成状态
+                    if (before.length > 0) {
+                        if (!line.querySelector('.task-checkbox')) {
+                            addCheckboxToLine(line);
+                        }
+                    } else {
+                        const checkbox = line.querySelector('.task-checkbox');
+                        if (checkbox) safeRemove(checkbox);
+                        line.classList.remove('completed');
+                    }
+
+                    const prefix = '↳ ';
+                    const newLineText = prefix + after;
+                    // 新行如果带有实际内容，直接给它复选框（避免出现“有文字但没圆圈”）
+                    const newLine = createTaskLine(newLineText, false, null, after.length > 0);
+                    line.after(newLine);
+
+                    requestAnimationFrame(() => {
+                        const newTextEl = newLine.querySelector('.task-text');
+                        if (!newTextEl) return;
+                        newTextEl.focus();
+
+                        // 光标默认放在缩进符号后面
+                        const range = document.createRange();
+                        const node = newTextEl.firstChild;
+                        if (node && node.nodeType === Node.TEXT_NODE) {
+                            const pos = Math.min(prefix.length, node.length);
+                            range.setStart(node, pos);
+                            range.collapse(true);
+                        } else {
+                            range.selectNodeContents(newTextEl);
+                            range.collapse(false);
+                        }
+                        const s = window.getSelection();
+                        if (s) {
+                            s.removeAllRanges();
+                            s.addRange(range);
+                        }
+                    });
+
+                    debouncedSaveTasks();
+                    return;
+                } else {
+                    // 回车：在当前行末尾添加复选框（如果还没有），然后创建新行
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    // 需求：如果光标在中间，则将光标后的内容移动到回车后的新任务行
+                    const sel = window.getSelection();
+                    let caretIndex = null;
+                    try {
+                        if (sel && sel.rangeCount > 0) {
+                            const range = sel.getRangeAt(0);
+                            if (textEl.contains(range.startContainer)) {
+                                const preRange = range.cloneRange();
+                                preRange.selectNodeContents(textEl);
+                                preRange.setEnd(range.startContainer, range.startOffset);
+                                const preText = (preRange.toString() || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                                caretIndex = preText.length;
+                            }
+                        }
+                    } catch (_) {
+                        caretIndex = null;
+                    }
+
+                    const fullText = (textEl.textContent || '').replace(/\u200B/g, '').replace(/\n/g, ' ');
+                    const splitIndex = (caretIndex == null) ? fullText.length : Math.max(0, Math.min(fullText.length, caretIndex));
+                    const before = fullText.slice(0, splitIndex).trimEnd();
+                    const after = fullText.slice(splitIndex).trimStart();
+
+                    textEl.textContent = before;
+
+                    if (before.length > 0) {
+                        if (!line.querySelector('.task-checkbox')) {
+                            addCheckboxToLine(line);
+                        }
+                    } else {
+                        const checkbox = line.querySelector('.task-checkbox');
+                        if (checkbox) safeRemove(checkbox);
+                        line.classList.remove('completed');
+                    }
+
+                    // 创建新行：如果 after 有内容，让它直接成为一个任务（带复选框）
+                    const newLine = createTaskLine(after, false, null, after.length > 0);
+                    line.after(newLine);
+
+                    // 等待 DOM 更新后聚焦
+                    requestAnimationFrame(() => {
+                        const newTextEl = newLine.querySelector('.task-text');
+                        if (newTextEl) {
+                            newTextEl.focus();
+                            // 将光标移到开头
+                            const range = document.createRange();
+                            range.selectNodeContents(newTextEl);
+                            range.collapse(true);
+                            const sel = window.getSelection();
+                            if (sel) {
+                                sel.removeAllRanges();
+                                sel.addRange(range);
+                            }
+                        }
+                    });
+
+                    debouncedSaveTasks();
+                }
+            } else if (e.target === taskContent && e.key === 'Enter') {
+                // 在空白区域按回车
+                e.preventDefault();
+                ensureEmptyLine();
+            }
+        });
+
+        // 粘贴事件处理（清理格式）
+        taskContent.addEventListener('paste', (e) => {
+                    e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData('text');
+            const selection = window.getSelection();
+            if (selection.rangeCount > 0) {
+                const range = selection.getRangeAt(0);
+                range.deleteContents();
+                const textNode = document.createTextNode(text);
+                range.insertNode(textNode);
+                range.setStartAfter(textNode);
+                range.collapse(true);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+            debouncedSaveTasks();
+        });
+
+        // 控制任务列表滚轮滚动步长
+        taskContent.addEventListener('wheel', (e) => {
+                e.preventDefault();
+            const scrollAmount = e.deltaY > 0 ? 60 : -60;
+            taskContent.scrollBy({
+                top: scrollAmount,
+                behavior: 'smooth'
+            });
+        }, { passive: false });
+
+        // ============================================================
+        // 主题功能
+        // ============================================================
+
+        const themes = [
+            { key: 'sky', name: '薄荷青' },
+            { key: 'ocean', name: '深海蓝' },
+            { key: 'gray', name: '灰调雅' },
+            { key: 'sunset', name: '晚霞橙' }
+        ];
+
+        function initTheme() {
+            let savedTheme = localStorage.getItem(THEME_KEY) || 'sky';
+            setTheme(savedTheme);
+        }
+
+        function setTheme(themeKey) {
+            const theme = themes.find(t => t.key === themeKey);
+            if (!theme) return;
+            document.body.setAttribute('data-theme', theme.key);
+            localStorage.setItem(THEME_KEY, themeKey);
+        }
+
+        function switchNextTheme() {
+            const currentKey = document.body.getAttribute('data-theme');
+            const currentIndex = themes.findIndex(t => t.key === currentKey);
+            const nextIndex = (currentIndex + 1) % themes.length;
+            setTheme(themes[nextIndex].key);
+        }
+
+        // ============================================================
+        // 已完成任务隐藏功能
+        // ============================================================
+
+        function applyHideCompleted(value) {
+            const shouldHide = value === '1';
+            taskContent.classList.toggle('hide-completed', shouldHide);
+            toggleCompletedBtn.classList.toggle('pinned', shouldHide);
+            toggleCompletedBtn.title = shouldHide ? '显示已完成' : '隐藏已完成';
+            toggleCompletedBtn.classList.toggle('one', shouldHide);
+        }
+
+        function initHideCompleted() {
+            const saved = localStorage.getItem(HIDE_COMPLETED_KEY) || '0';
+            applyHideCompleted(saved);
+        }
+
+        // ============================================================
+        // 窗口控制
+        // ============================================================
+
+        const minimizeBtn = document.getElementById('minimizeBtn');
+        minimizeBtn.addEventListener('click', () => {
+            if (window.electronAPI && window.electronAPI.hideTaskbarIcon) {
+                window.electronAPI.hideTaskbarIcon();
+            }
+        });
+
+        const closeBtn = document.getElementById('closeBtn');
+        closeBtn.addEventListener('click', () => {
+            window.close();
+        });
+
+        const newWindowBtn = document.getElementById('newWindowBtn');
+        newWindowBtn.addEventListener('click', async () => {
+            if (window.electronAPI && window.electronAPI.createNewWindow) {
+                try {
+                    const newId = await window.electronAPI.createNewWindow();
+                    if (newId) {
+                        const tasksKey = `tasks_${newId}`;
+                        const nameKey = `listName_${newId}`;
+
+                        // 创建空清单占位：让“罗列清单”面板立刻可见
+                        if (localStorage.getItem(tasksKey) == null) {
+                            localStorage.setItem(tasksKey, '[]');
+                        }
+                        if (!localStorage.getItem(nameKey)) {
+                            localStorage.setItem(nameKey, `清单 ${String(newId).substring(0, 4)}`);
+                        }
+
+                        // 如果面板打开着，立即刷新
+                        if (taskListPanel.classList.contains('visible')) {
+                            renderTaskListPanel();
+                        }
+                    }
+                } catch (e) {
+                    console.error('createNewWindow failed:', e);
+                }
+            }
+        });
+
+        pinBtn.addEventListener('click', () => {
+            const isPinned = pinBtn.classList.toggle('pinned');
+            if (window.electronAPI && window.electronAPI.setPinned) {
+                window.electronAPI.setPinned(isPinned);
+            }
+        });
+
+        themeBtn.addEventListener('click', () => {
+            themeBtn.classList.remove('rotating');
+            void themeBtn.offsetWidth;
+            themeBtn.classList.add('rotating');
+            
+            setTimeout(() => {
+                themeBtn.classList.remove('rotating');
+            }, 600);
+            
+            switchNextTheme();
+        });
+
+        toggleCompletedBtn.addEventListener('click', () => {
+            const isHidden = taskContent.classList.toggle('hide-completed');
+            localStorage.setItem(HIDE_COMPLETED_KEY, isHidden ? '1' : '0');
+            applyHideCompleted(isHidden ? '1' : '0');
+        });
+
+        // ============================================================
+        // 任务清单列表面板
+        // ============================================================
+
+        function getAllTaskLists() {
+            const lists = [];
+            
+            // 确保旧版本数据已迁移
+            const legacyTasks = localStorage.getItem('tasks');
+            if (legacyTasks) {
+                const parsedLegacy = safeParseJSON(legacyTasks, null);
+                if (parsedLegacy && Array.isArray(parsedLegacy)) {
+                    const existing0 = localStorage.getItem('tasks_0');
+                    const parsed0 = safeParseJSON(existing0, []);
+                    if (!existing0 || !Array.isArray(parsed0) || parsed0.length === 0) {
+                        localStorage.setItem('tasks_0', JSON.stringify(parsedLegacy));
+                    }
+                }
+                localStorage.removeItem('tasks');
+            }
+
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith('tasks_')) {
+                    const windowKey = key.replace('tasks_', '');
+                    try {
+                        const tasks = safeParseJSON(localStorage.getItem(key), []);
+                        const name = localStorage.getItem(`listName_${windowKey}`);
+                        
+                        // 只显示有内容的，或者有自定义名字的，或者是当前窗口正在使用的
+                        if (tasks.length === 0 && !name && windowKey !== windowId) continue;
+                        
+                        const displayName = name || (windowKey === '0' ? '默认清单' : `清单 ${windowKey.substring(0,4)}`);
+                        const completedCount = tasks.filter(t => t.completed).length;
+                        lists.push({ windowId: windowKey, name: displayName, total: tasks.length, completed: completedCount });
+                    } catch (e) {
+                        console.error('解析任务列表失败:', key, e);
+                    }
+                }
+            }
+            // 默认清单位于最前，其余按创建时间（ID）排序
+            return lists.sort((a, b) => {
+                if (a.windowId === '0') return -1;
+                if (b.windowId === '0') return 1;
+                return b.windowId.localeCompare(a.windowId);
+            });
+        }
+
+        function renderTaskListPanel() {
+            const lists = getAllTaskLists();
+            if (lists.length === 0) {
+                taskListPanel.innerHTML = '<div class="task-list-item">暂无任务清单</div>';
+                return;
+            }
+            taskListPanel.innerHTML = lists.map(item => {
+                return `
+                    <div class="task-list-item" data-window-id="${item.windowId}">
+                        <input class="list-name-input" type="text" value="${item.name}" placeholder="清单名字">
+                        <span class="task-list-count">${item.completed}/${item.total}</span>
+                        <button class="list-action-btn open" title="在新窗口打开">↗</button>
+                        <button class="list-action-btn delete" title="删除清单">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        menuBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); // 防止冒泡到 document 导致面板立即被关闭
+            const visible = taskListPanel.classList.toggle('visible');
+            if (visible) {
+                renderTaskListPanel();
+            }
+        });
+
+        taskListPanel.addEventListener('click', (e) => {
+            e.stopPropagation(); // 点击面板内部不应触发 document 的关闭逻辑
+            const item = e.target.closest('.task-list-item');
+            if (!item) return;
+            const targetId = item.dataset.windowId;
+
+            // 处理删除
+            if (e.target.closest('.delete')) {
+                if (confirm(`确定删除 ${item.querySelector('.list-name-input').value} 吗？`)) {
+                    localStorage.removeItem(`tasks_${targetId}`);
+                    localStorage.removeItem(`colorTheme_${targetId}`);
+                    localStorage.removeItem(`listName_${targetId}`);
+                    localStorage.removeItem(`hideCompleted_${targetId}`);
+                    
+                    // 如果删除的是当前窗口的清单，直接清空内容并在稍后关闭窗口（或保持空状态）
+                    if (targetId === windowId) {
+                        tasksData = [];
+                        taskContent.innerHTML = '';
+                        ensureEmptyLine();
+                        // 可选：window.close(); 
+                    }
+                    
+                    renderTaskListPanel();
+                }
+                return;
+            }
+
+            // 处理新窗口打开
+            if (e.target.closest('.open')) {
+                if (window.electronAPI && window.electronAPI.openWindow) {
+                    window.electronAPI.openWindow(targetId);
+                }
+                taskListPanel.classList.remove('visible');
+                return;
+            }
+
+            // 点击其他地方（输入框及其容器除外）则聚焦或打开窗口
+            if (!e.target.closest('.list-name-input')) {
+                if (window.electronAPI && window.electronAPI.openWindow) {
+                    window.electronAPI.openWindow(targetId);
+                }
+                taskListPanel.classList.remove('visible');
+            }
+        });
+
+        taskListPanel.addEventListener('input', (e) => {
+            if (e.target.classList.contains('list-name-input')) {
+                const item = e.target.closest('.task-list-item');
+                const targetId = item.dataset.windowId;
+                localStorage.setItem(`listName_${targetId}`, e.target.value);
+            }
+        });
+
+        taskListPanel.addEventListener('keydown', (e) => {
+            if (e.target.classList.contains('list-name-input') && e.key === 'Enter') {
+                e.target.blur();
+            }
+        });
+
+        taskListPanel.addEventListener('change', (e) => {
+            if (e.target.classList.contains('list-name-input')) {
+                const item = e.target.closest('.task-list-item');
+                const targetId = item.dataset.windowId;
+                localStorage.setItem(`listName_${targetId}`, e.target.value);
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            // 使用 closest 确保点击按钮内的图标(span)时也不会误触发关闭
+            if (!taskListPanel.contains(e.target) && !e.target.closest('#menuBtn')) {
+                taskListPanel.classList.remove('visible');
+            }
+        });
+
+        // ============================================================
+        // 初始化
+        // ============================================================
+
+        // 统一数据迁移（最优先执行）
+        (function migrateStorage() {
+            const legacyTasks = localStorage.getItem('tasks');
+            if (legacyTasks) {
+                const parsedLegacy = safeParseJSON(legacyTasks, null);
+                if (parsedLegacy && Array.isArray(parsedLegacy)) {
+                    const tasks0 = localStorage.getItem('tasks_0');
+                    const parsed0 = safeParseJSON(tasks0, []);
+                    // 如果 tasks_0 不存在或为空，则合并/覆盖
+                    if (!tasks0 || !Array.isArray(parsed0) || parsed0.length === 0) {
+                        localStorage.setItem('tasks_0', JSON.stringify(parsedLegacy));
+                    }
+                }
+                // 迁移配置
+                ['colorTheme', 'hideCompleted', 'listName'].forEach(prefix => {
+                    const legacyVal = localStorage.getItem(prefix);
+                    if (legacyVal && !localStorage.getItem(`${prefix}_0`)) {
+                        localStorage.setItem(`${prefix}_0`, legacyVal);
+                        localStorage.removeItem(prefix);
+                    }
+                });
+                localStorage.removeItem('tasks');
+            }
+        })();
+
+        initTheme();
+        initHideCompleted();
+        loadTasks();
+        
+        // 如果没有内容，创建第一个空行
+        setTimeout(() => {
+            if (taskContent.querySelectorAll('.task-line').length === 0) {
+                ensureEmptyLine();
+            }
+        }, 100);
+    </script>
+</body>
+</html>
